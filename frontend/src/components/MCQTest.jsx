@@ -58,12 +58,12 @@ function MCQTest() {
                 // ✅ WebRTC Setup - Listen for admin's offer
                 socketRef.current.on('offer', async ({ offer, adminSocketId }) => {
                     console.log('📡 Received offer from admin');
-                    
+
                     // Clean up any existing peer connection
                     if (peerRef.current) {
                         peerRef.current.destroy();
                     }
-                    
+
                     // Create peer connection as answerer (student side)
                     peerRef.current = new Peer({
                         initiator: false,
@@ -144,8 +144,9 @@ function MCQTest() {
         document.addEventListener('MSFullscreenChange', handleFullscreenChange);
         // Detect window blur (switching windows)
         window.addEventListener('blur', handleWindowBlur);
+        window.addEventListener('focus', handleFocus);
         // Block keyboard shortcuts
-        document.addEventListener('keydown', blockKeyboardShortcuts);
+        document.addEventListener('keydown', blockKeyboardShortcuts, true); // Use capture phase
 
         // Continuous fullscreen monitoring - checks every 500ms
         const fullscreenMonitor = setInterval(() => {
@@ -159,7 +160,7 @@ function MCQTest() {
             if (!isFullscreen && questions.length > 0) {
                 console.log('Fullscreen monitor: Fullscreen exited - kicking out user');
                 clearInterval(fullscreenMonitor);
-                alert('⚠️ MALPRACTICE DETECTED!\n\nYou exited fullscreen mode.\nYour test will be submitted immediately and marked as malpractice.');
+                alert('🚨 MALPRACTICE DETECTED!\n\nYou exited fullscreen mode.\nYour test will be submitted immediately and marked as malpractice.');
                 handleMalpracticeKickout();
             }
         }, 500);
@@ -184,7 +185,8 @@ function MCQTest() {
             document.removeEventListener('mozfullscreenchange', handleFullscreenChange);
             document.removeEventListener('MSFullscreenChange', handleFullscreenChange);
             window.removeEventListener('blur', handleWindowBlur);
-            document.removeEventListener('keydown', blockKeyboardShortcuts);
+            window.removeEventListener('focus', handleFocus);
+            document.removeEventListener('keydown', blockKeyboardShortcuts, true);
             clearInterval(fullscreenMonitor);
             clearInterval(devToolsCheck);
             if (timerRef.current) clearInterval(timerRef.current);
@@ -255,9 +257,19 @@ function MCQTest() {
         addWarning('Paste attempt detected!');
     };
 
+    let lastHiddenTime = 0;
+
     const handleVisibilityChange = () => {
         if (document.hidden) {
-            addWarning('Tab switching detected!');
+            lastHiddenTime = Date.now();
+            addWarning('⚠️ Tab switching detected! Stay on this screen.');
+        }
+    };
+
+    const handleFocus = () => {
+        // Check if user came back from another tab/window
+        if (lastHiddenTime > 0 && (Date.now() - lastHiddenTime) > 100) {
+            addWarning('⚠️ You switched away from the exam!');
         }
     };
 
@@ -273,23 +285,36 @@ function MCQTest() {
 
         if (!isNowFullscreen && questions.length > 0) {
             // User exited fullscreen - kick them out immediately
-            alert('⚠️ MALPRACTICE DETECTED!\n\nYou exited fullscreen mode.\nYour test will be submitted immediately and marked as malpractice.\n\nYou will not be able to retake this test.');
+            alert('🚨 MALPRACTICE DETECTED!\n\nYou exited fullscreen mode.\nYour test will be submitted immediately and marked as malpractice.\n\nYou will not be able to retake this test.');
             handleMalpracticeKickout();
         }
     };
 
     const handleWindowBlur = () => {
         if (questions.length > 0) {
-            addWarning('Window switching detected!');
+            addWarning('⚠️ Window focus lost! Stay focused on the exam.');
             // Force focus back
             setTimeout(() => {
                 window.focus();
+                // Try to re-enter fullscreen
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(err => {
+                        console.error("Auto-fullscreen failed:", err);
+                    });
+                }
             }, 100);
         }
     };
 
     const blockKeyboardShortcuts = (e) => {
-        // Block F12, Ctrl+Shift+I, Ctrl+Shift+J, Ctrl+Shift+C, Ctrl+U
+        // Block ALL Function Keys (F1-F12)
+        if (e.key && e.key.startsWith('F') && e.key.length <= 3) {
+            e.preventDefault();
+            addWarning('Function keys are disabled!');
+            return false;
+        }
+
+        // Block DevTools shortcuts
         if (
             e.keyCode === 123 || // F12
             (e.ctrlKey && e.shiftKey && e.keyCode === 73) || // Ctrl+Shift+I
@@ -301,6 +326,26 @@ function MCQTest() {
         ) {
             e.preventDefault();
             addWarning('Keyboard shortcut blocked!');
+            return false;
+        }
+
+        // Block Tab switching shortcuts
+        if ((e.altKey && e.key === 'Tab') || (e.ctrlKey && e.key === 'Tab')) {
+            e.preventDefault();
+            addWarning('Tab switching shortcuts are disabled!');
+            return false;
+        }
+
+        // Block Windows key combinations
+        if (e.metaKey || (e.ctrlKey && e.metaKey)) {
+            e.preventDefault();
+            addWarning('System shortcuts are disabled!');
+            return false;
+        }
+
+        // Block Alt key alone (for Alt+Tab prevention)
+        if (e.altKey && !e.ctrlKey && !e.shiftKey && e.key === 'Alt') {
+            e.preventDefault();
             return false;
         }
     };
@@ -333,19 +378,44 @@ function MCQTest() {
 
     const addWarning = (message) => {
         setWarnings(prev => {
+            // If already at max warnings, do nothing (submit should be triggered)
+            if (prev >= MAX_WARNINGS) {
+                return prev;
+            }
+
             const newWarnings = prev + 1;
             setMalpracticeCount(prevCount => prevCount + 1);
 
-            alert(`⚠️ WARNING ${newWarnings}/${MAX_WARNINGS}: ${message}\n\nYour test will be auto-submitted after ${MAX_WARNINGS} warnings!`);
-
             if (newWarnings >= MAX_WARNINGS) {
+                // Maximum warnings reached - immediate submission
+                alert(`⚠️ WARNING ${newWarnings}/${MAX_WARNINGS}: ${message}\n\nMAXIMUM WARNINGS REACHED. Test is auto-submitting...`);
+
+                // Use setTimeout to allow render cycle to complete, but ensure submit happens
                 setTimeout(() => {
-                    alert('Maximum warnings reached! Your test will now be submitted automatically.');
                     handleAutoSubmit(newWarnings);
                 }, 100);
-            }
 
-            return newWarnings;
+                return MAX_WARNINGS;
+            } else {
+                // Show warning and continue
+                alert(`⚠️ WARNING ${newWarnings}/${MAX_WARNINGS}: ${message}\n\nYour test will be auto-submitted after ${MAX_WARNINGS} warnings!`);
+
+                // Auto re-enter fullscreen
+                setTimeout(() => {
+                    if (!document.fullscreenElement) {
+                        try {
+                            const elem = document.documentElement;
+                            if (elem.requestFullscreen) elem.requestFullscreen();
+                            else if (elem.webkitRequestFullscreen) elem.webkitRequestFullscreen();
+                            else if (elem.mozRequestFullScreen) elem.mozRequestFullScreen();
+                        } catch (err) {
+                            console.error("Auto-fullscreen failed:", err);
+                        }
+                    }
+                }, 100);
+
+                return newWarnings;
+            }
         });
     };
 
@@ -456,8 +526,14 @@ function MCQTest() {
 
     return (
         <div className="mcq-test-container">
+            {/* Background Effects */}
+            <div className="mcq-background">
+                <div className="gradient-orb orb-1"></div>
+                <div className="gradient-orb orb-2"></div>
+            </div>
+
             {/* Camera Preview */}
-            <div className="camera-preview">
+            <div className="camera-preview" hidden>
                 <video
                     ref={videoRef}
                     autoPlay

@@ -149,6 +149,11 @@ function Login() {
                             </Link>
                         </p>
                     </div>
+
+                    {/* Developer Credit */}
+                    <div className="developer-credit">
+                        <p>Developed by <span className="eden-pixel">Eden Pixel</span></p>
+                    </div>
                 </form>
             </div>
         </div>

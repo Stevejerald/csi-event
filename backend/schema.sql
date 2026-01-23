@@ -5,6 +5,10 @@ USE csi_event;
 CREATE TABLE IF NOT EXISTS registrations (
     id INT AUTO_INCREMENT PRIMARY KEY,
     full_name VARCHAR(255) NOT NULL,
+    registration_number VARCHAR(100) NOT NULL,
+    dob DATE NOT NULL,
+    year VARCHAR(10) NOT NULL,
+    section VARCHAR(5) NOT NULL,
     roll_number VARCHAR(100) NOT NULL,
     college_name VARCHAR(255) NOT NULL,
     department VARCHAR(255) NOT NULL,

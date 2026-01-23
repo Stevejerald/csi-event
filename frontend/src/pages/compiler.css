@@ -1,0 +1,641 @@
+/* ==================== LEETCODE-STYLE COMPILER UI ==================== */
+
+:root {
+    /* Color Palette - LeetCode Dark Theme */
+    --bg-primary: #1a1a1a;
+    --bg-secondary: #262626;
+    --bg-tertiary: #2d2d2d;
+    --bg-hover: #333333;
+    --bg-navbar: #282828;
+
+    /* Accent Colors */
+    --accent-primary: #ffa116;
+    --accent-success: #00b8a3;
+    --accent-error: #ef4743;
+    --accent-warning: #ffc01e;
+    --accent-blue: #2db55d;
+
+    /* Text Colors */
+    --text-primary: #eff1f6bf;
+    --text-secondary: #a6a6a6;
+    --text-tertiary: #777777;
+    --text-white: #ffffff;
+
+    /* Border Colors */
+    --border-primary: #3a3a3a;
+    --border-secondary: #4a4a4a;
+
+    /* Code Editor */
+    --code-bg: #1e1e1e;
+    --code-selection: #264f78;
+
+    /* Shadows */
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+    --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.4);
+    --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    line-height: 1.6;
+}
+
+/* ==================== TOP NAVBAR ==================== */
+
+.leetcode-container {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+}
+
+.top-navbar {
+    background: var(--bg-navbar);
+    border-bottom: 1px solid var(--border-primary);
+    padding: 0 1rem;
+    height: 50px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: relative;
+    z-index: 100;
+}
+
+.navbar-left,
+.navbar-center,
+.navbar-right {
+    flex: 1;
+    display: flex;
+    align-items: center;
+}
+
+.navbar-center {
+    justify-content: center;
+}
+
+.navbar-right {
+    justify-content: flex-end;
+}
+
+.logo {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+    color: var(--text-white);
+}
+
+.logo-icon {
+    font-size: 1.25rem;
+    color: var(--accent-primary);
+    font-weight: 700;
+}
+
+.logo-text {
+    font-size: 1.125rem;
+}
+
+.problem-dropdown {
+    position: relative;
+}
+
+.problem-select {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-secondary);
+    border-radius: 6px;
+    padding: 0.5rem 2rem 0.5rem 1rem;
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    outline: none;
+    appearance: none;
+    min-width: 280px;
+    transition: all 0.2s ease;
+}
+
+.problem-select:hover {
+    border-color: var(--accent-primary);
+    background: var(--bg-tertiary);
+}
+
+.problem-select:focus {
+    border-color: var(--accent-primary);
+    box-shadow: 0 0 0 3px rgba(255, 161, 22, 0.1);
+}
+
+.eden-pixel-link {
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: color 0.2s ease;
+    background: linear-gradient(135deg, #ffa116, #00b8a3);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+
+.eden-pixel-link:hover {
+    opacity: 0.8;
+}
+
+/* ==================== SPLIT LAYOUT ==================== */
+
+.split-container {
+    display: flex;
+    height: calc(100vh - 50px);
+    overflow: hidden;
+}
+
+.left-panel,
+.right-panel {
+    height: 100%;
+    overflow: auto;
+}
+
+.left-panel {
+    width: 40%;
+    background: var(--bg-primary);
+    border-right: 1px solid var(--border-primary);
+}
+
+.right-panel {
+    width: 60%;
+    background: var(--bg-secondary);
+    display: flex;
+    flex-direction: column;
+}
+
+/* ==================== LEFT PANEL - PROBLEM DESCRIPTION ==================== */
+
+.panel-content {
+    padding: 1.5rem;
+}
+
+.problem-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 1.5rem;
+}
+
+.problem-title {
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: var(--text-white);
+    line-height: 1.3;
+}
+
+.difficulty-badge {
+    background: var(--accent-primary);
+    color: var(--bg-primary);
+    padding: 0.25rem 0.75rem;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.problem-description {
+    margin-bottom: 1.5rem;
+}
+
+.problem-description p {
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    line-height: 1.7;
+}
+
+.example-section,
+.constraints-section {
+    margin-bottom: 1.5rem;
+}
+
+.example-section h3,
+.constraints-section h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-white);
+    margin-bottom: 0.75rem;
+}
+
+.example-box {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: 8px;
+    padding: 1rem;
+}
+
+.example-item {
+    margin-bottom: 1rem;
+}
+
+.example-item:last-child {
+    margin-bottom: 0;
+}
+
+.example-item strong {
+    display: block;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin-bottom: 0.5rem;
+}
+
+.example-item pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border-secondary);
+    border-radius: 6px;
+    padding: 0.75rem;
+    font-family: 'Fira Code', 'Consolas', 'Monaco', monospace;
+    font-size: 0.875rem;
+    color: var(--text-primary);
+    overflow-x: auto;
+    line-height: 1.5;
+}
+
+.constraints-section ul {
+    list-style: none;
+    padding: 0;
+}
+
+.constraints-section li {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    padding: 0.5rem 0;
+    padding-left: 1.5rem;
+    position: relative;
+    line-height: 1.6;
+}
+
+.constraints-section li::before {
+    content: '•';
+    position: absolute;
+    left: 0.5rem;
+    color: var(--accent-primary);
+}
+
+/* ==================== RIGHT PANEL - CODE EDITOR ==================== */
+
+.editor-header {
+    background: var(--bg-tertiary);
+    border-bottom: 1px solid var(--border-primary);
+    padding: 0;
+    display: flex;
+    align-items: center;
+    height: 45px;
+}
+
+.language-selector {
+    display: flex;
+    gap: 0;
+    height: 100%;
+}
+
+.lang-tab {
+    padding: 0 1.25rem;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 100%;
+}
+
+.lang-tab:hover {
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.lang-tab.active {
+    color: var(--text-white);
+    border-bottom-color: var(--accent-primary);
+    background: rgba(255, 161, 22, 0.1);
+}
+
+/* ==================== CODE EDITOR ==================== */
+
+.code-editor-container {
+    flex: 1;
+    background: var(--code-bg);
+    overflow: hidden;
+    position: relative;
+}
+
+.code-editor {
+    width: 100%;
+    height: 100%;
+    padding: 1rem;
+    background: var(--code-bg);
+    border: none;
+    color: var(--text-primary);
+    font-family: 'Fira Code', 'Consolas', 'Monaco', monospace;
+    font-size: 14px;
+    line-height: 1.6;
+    resize: none;
+    outline: none;
+    tab-size: 4;
+}
+
+.code-editor::selection {
+    background: var(--code-selection);
+}
+
+/* ==================== CONSOLE SECTION ==================== */
+
+.console-section {
+    background: var(--bg-primary);
+    border-top: 1px solid var(--border-primary);
+    max-height: 300px;
+    display: flex;
+    flex-direction: column;
+}
+
+.console-tabs {
+    display: flex;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-primary);
+}
+
+.console-tab {
+    padding: 0.75rem 1.25rem;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: all 0.2s ease;
+}
+
+.console-tab:hover {
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.console-tab.active {
+    color: var(--text-white);
+    border-bottom-color: var(--accent-primary);
+}
+
+.console-content {
+    padding: 1rem;
+    overflow-y: auto;
+    flex: 1;
+}
+
+.testcase-input label,
+.output-display label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 0.5rem;
+}
+
+.input-textarea {
+    width: 100%;
+    min-height: 80px;
+    padding: 0.75rem;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-secondary);
+    border-radius: 6px;
+    color: var(--text-primary);
+    font-family: 'Fira Code', 'Consolas', monospace;
+    font-size: 0.875rem;
+    resize: vertical;
+    outline: none;
+}
+
+.input-textarea:focus {
+    border-color: var(--accent-primary);
+}
+
+.verdict-badge {
+    display: inline-block;
+    padding: 0.5rem 1rem;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    margin-bottom: 1rem;
+}
+
+.verdict-success {
+    background: rgba(0, 184, 163, 0.15);
+    color: var(--accent-success);
+    border: 1px solid var(--accent-success);
+}
+
+.verdict-wrong {
+    background: rgba(255, 192, 30, 0.15);
+    color: var(--accent-warning);
+    border: 1px solid var(--accent-warning);
+}
+
+.verdict-error {
+    background: rgba(239, 71, 67, 0.15);
+    color: var(--accent-error);
+    border: 1px solid var(--accent-error);
+}
+
+.output-display {
+    margin-top: 1rem;
+}
+
+.output-pre {
+    width: 100%;
+    padding: 0.75rem;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-secondary);
+    border-radius: 6px;
+    color: var(--text-primary);
+    font-family: 'Fira Code', 'Consolas', monospace;
+    font-size: 0.875rem;
+    line-height: 1.6;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+/* ==================== ACTION BAR ==================== */
+
+.action-bar {
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border-primary);
+    padding: 0.75rem 1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+}
+
+.action-buttons-right {
+    display: flex;
+    gap: 0.75rem;
+}
+
+.btn-secondary,
+.btn-run,
+.btn-submit {
+    padding: 0.625rem 1.25rem;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    outline: none;
+}
+
+.btn-secondary {
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-secondary);
+}
+
+.btn-secondary:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.btn-run {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--text-white);
+    border: 1px solid var(--border-secondary);
+}
+
+.btn-run:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+.btn-submit {
+    background: var(--accent-success);
+    color: white;
+}
+
+.btn-submit:hover:not(:disabled) {
+    background: #009688;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 184, 163, 0.3);
+}
+
+.btn-run:disabled,
+.btn-submit:disabled,
+.btn-secondary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* ==================== SCROLLBAR STYLING ==================== */
+
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--bg-secondary);
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--bg-tertiary);
+    border-radius: 5px;
+    border: 2px solid var(--bg-secondary);
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--bg-hover);
+}
+
+/* ==================== RESPONSIVE DESIGN ==================== */
+
+@media (max-width: 1024px) {
+    .split-container {
+        flex-direction: column;
+    }
+
+    .left-panel,
+    .right-panel {
+        width: 100%;
+        height: 50vh;
+    }
+
+    .left-panel {
+        border-right: none;
+        border-bottom: 1px solid var(--border-primary);
+    }
+}
+
+@media (max-width: 768px) {
+    .top-navbar {
+        padding: 0 0.75rem;
+        height: 45px;
+    }
+
+    .logo-text {
+        display: none;
+    }
+
+    .problem-select {
+        min-width: 200px;
+        font-size: 0.8rem;
+    }
+
+    .eden-pixel-link {
+        font-size: 0.75rem;
+    }
+
+    .panel-content {
+        padding: 1rem;
+    }
+
+    .problem-title {
+        font-size: 1.25rem;
+    }
+
+    .action-bar {
+        flex-wrap: wrap;
+    }
+
+    .btn-secondary {
+        order: 3;
+        width: 100%;
+    }
+}
+
+@media (max-width: 480px) {
+    .navbar-center {
+        flex: 2;
+    }
+
+    .problem-select {
+        min-width: 150px;
+        padding: 0.4rem 1.5rem 0.4rem 0.75rem;
+    }
+
+    .action-buttons-right {
+        width: 100%;
+    }
+
+    .btn-run,
+    .btn-submit {
+        flex: 1;
+    }
+}

@@ -7,20 +7,15 @@ import './AdminProctoring.css';
 
 function AdminProctoring() {
     const [students, setStudents] = useState([]);
-    const [selectedStudent, setSelectedStudent] = useState(null);
+    const [monitoredStudents, setMonitoredStudents] = useState(new Map());
     const [connectionStatus, setConnectionStatus] = useState('');
-    const [error, setError] = useState('');
+    const [viewMode, setViewMode] = useState('grid');
 
     const { user } = useAuth();
     const socketRef = useRef(null);
-    const peerRef = useRef(null);
-    const videoRef = useRef(null);
+    const peersRef = useRef(new Map()); // userId -> peer
+    const videoRefs = useRef(new Map());
 
-    /**
-     * ===============================
-     * SOCKET CONNECTION (ADMIN)
-     * ===============================
-     */
     useEffect(() => {
         console.log('🔌 Connecting to server:', API_URL);
         
@@ -32,8 +27,6 @@ function AdminProctoring() {
         socketRef.current.on('connect', () => {
             console.log('✅ Socket connected:', socketRef.current.id);
             setConnectionStatus('Connected');
-            
-            // Admin joins dashboard
             socketRef.current.emit('admin-join');
         });
 
@@ -42,68 +35,68 @@ function AdminProctoring() {
             setConnectionStatus('Disconnected');
         });
 
-        // Receive live student list
         socketRef.current.on('student-list-update', (studentList) => {
             console.log('📋 Student list updated:', studentList);
             setStudents(studentList);
+            
+            setMonitoredStudents(prev => {
+                const newMap = new Map(prev);
+                const currentStudentIds = new Set(studentList.map(s => s.userId));
+                
+                for (const [userId] of newMap) {
+                    if (!currentStudentIds.has(userId)) {
+                        stopMonitoring(userId);
+                    }
+                }
+                
+                return newMap;
+            });
         });
 
-        // Receive WebRTC answer from student
-        socketRef.current.on('answer', ({ answer }) => {
-            console.log('📡 Received answer from student');
+        // ✅ FIX: Receive answer from student
+        socketRef.current.on('answer', ({ answer, studentUserId }) => {
+            console.log('📡 Received answer from student:', studentUserId);
             
-            if (peerRef.current) {
+            // Find the correct peer for this student
+            const peer = peersRef.current.get(String(studentUserId));
+            
+            if (peer && !peer.destroyed) {
                 try {
-                    peerRef.current.signal(answer);
+                    console.log('✅ Signaling answer to peer for student:', studentUserId);
+                    peer.signal(answer);
                 } catch (err) {
                     console.error('❌ Error signaling answer:', err);
-                    setError('Failed to establish video connection');
                 }
+            } else {
+                console.error('❌ No peer found for student:', studentUserId);
             }
         });
 
-        // Handle server errors
         socketRef.current.on('error', ({ message }) => {
             console.error('❌ Server error:', message);
-            setError(message);
         });
 
         return () => {
-            if (peerRef.current) {
-                peerRef.current.destroy();
-                peerRef.current = null;
-            }
+            peersRef.current.forEach((peer) => {
+                if (peer) peer.destroy();
+            });
+            peersRef.current.clear();
+            
             if (socketRef.current) {
                 socketRef.current.disconnect();
             }
         };
     }, []);
 
-    /**
-     * ===============================
-     * VIEW STUDENT CAMERA
-     * ===============================
-     */
-    const viewStudent = (student) => {
-        console.log(`🎯 Viewing student: ${student.userName} (${student.userId})`);
-        setError('');
-        setConnectionStatus('Connecting...');
+    const startMonitoring = (student) => {
+        console.log(`🎯 Starting monitoring: ${student.userName} (${student.userId})`);
 
-        // Close existing connection if any
-        if (peerRef.current) {
-            peerRef.current.destroy();
-            peerRef.current = null;
+        if (peersRef.current.has(student.userId)) {
+            console.log('Already monitoring this student');
+            return;
         }
 
-        // Clear previous video
-        if (videoRef.current) {
-            videoRef.current.srcObject = null;
-        }
-
-        setSelectedStudent(student);
-
-        // Create new peer connection (initiator = admin)
-        peerRef.current = new Peer({
+        const peer = new Peer({
             initiator: true,
             trickle: false,
             config: {
@@ -115,8 +108,9 @@ function AdminProctoring() {
             }
         });
 
-        // Send offer to student via socket
-        peerRef.current.on('signal', (offer) => {
+        peersRef.current.set(student.userId, peer);
+
+        peer.on('signal', (offer) => {
             console.log('📡 Sending offer to student:', student.userId);
             socketRef.current.emit('offer', {
                 offer,
@@ -124,103 +118,154 @@ function AdminProctoring() {
             });
         });
 
-        // Receive video stream from student
-        peerRef.current.on('stream', (remoteStream) => {
-            console.log('📹 Remote stream received from student');
-            setConnectionStatus('Connected');
+        peer.on('stream', (remoteStream) => {
+            console.log('📹 Remote stream received from student:', student.userName);
             
-            if (videoRef.current) {
-                videoRef.current.srcObject = remoteStream;
-                videoRef.current.muted = true; // Avoid echo
-                
-                videoRef.current.play()
-                    .then(() => {
-                        console.log('✅ Video playback started');
-                    })
-                    .catch((err) => {
-                        console.error('❌ Video play error:', err);
-                        setError('Failed to play video stream');
-                    });
-            }
+            setMonitoredStudents(prev => new Map(prev).set(student.userId, {
+                ...student,
+                stream: remoteStream,
+                status: 'connected'
+            }));
         });
 
-        // Connection established
-        peerRef.current.on('connect', () => {
-            console.log('✅ WebRTC peer connection established');
-            setConnectionStatus('Connected');
-            setError('');
+        peer.on('connect', () => {
+            console.log('✅ WebRTC peer connection established:', student.userName);
         });
 
-        // Handle errors
-        peerRef.current.on('error', (err) => {
-            console.error('❌ WebRTC error:', err);
-            setConnectionStatus('Error');
-            setError(`Connection failed: ${err.message || 'Unknown error'}`);
+        peer.on('error', (err) => {
+            console.error('❌ WebRTC error for', student.userName, err);
             
-            // Don't auto-close, give user option to retry
-            setTimeout(() => {
-                if (peerRef.current && !videoRef.current?.srcObject) {
-                    alert(`Failed to connect to ${student.userName}. Please try again.`);
+            setMonitoredStudents(prev => {
+                const newMap = new Map(prev);
+                const existing = newMap.get(student.userId);
+                if (existing) {
+                    newMap.set(student.userId, { ...existing, status: 'error' });
                 }
-            }, 3000);
+                return newMap;
+            });
         });
 
-        // Connection closed
-        peerRef.current.on('close', () => {
-            console.log('🔌 WebRTC connection closed');
-            setConnectionStatus('Disconnected');
+        peer.on('close', () => {
+            console.log('🔌 WebRTC connection closed:', student.userName);
+            stopMonitoring(student.userId);
         });
+
+        setMonitoredStudents(prev => new Map(prev).set(student.userId, {
+            ...student,
+            stream: null,
+            status: 'connecting'
+        }));
     };
 
-    /**
-     * ===============================
-     * CLOSE STREAM
-     * ===============================
-     */
-    const closeStream = () => {
-        console.log('🔴 Closing video stream');
+    const stopMonitoring = (userId) => {
+        console.log('🔴 Stopping monitoring for:', userId);
         
-        if (peerRef.current) {
-            peerRef.current.destroy();
-            peerRef.current = null;
+        const peer = peersRef.current.get(userId);
+        if (peer) {
+            peer.destroy();
+            peersRef.current.delete(userId);
         }
 
-        if (videoRef.current) {
-            const stream = videoRef.current.srcObject;
-            if (stream) {
-                stream.getTracks().forEach(track => track.stop());
+        setMonitoredStudents(prev => {
+            const newMap = new Map(prev);
+            newMap.delete(userId);
+            return newMap;
+        });
+
+        videoRefs.current.delete(userId);
+    };
+
+    const toggleMonitoring = (student) => {
+        if (monitoredStudents.has(student.userId)) {
+            stopMonitoring(student.userId);
+        } else {
+            startMonitoring(student);
+        }
+    };
+
+    const monitorAll = () => {
+        students.forEach(student => {
+            if (!monitoredStudents.has(student.userId)) {
+                startMonitoring(student);
             }
-            videoRef.current.srcObject = null;
-        }
-
-        setSelectedStudent(null);
-        setConnectionStatus('');
-        setError('');
+        });
     };
 
-    /**
-     * ===============================
-     * RETRY CONNECTION
-     * ===============================
-     */
-    const retryConnection = () => {
-        if (selectedStudent) {
-            console.log('🔄 Retrying connection...');
-            viewStudent(selectedStudent);
-        }
+    const stopAll = () => {
+        Array.from(monitoredStudents.keys()).forEach(userId => {
+            stopMonitoring(userId);
+        });
     };
 
-    /**
-     * ===============================
-     * UI
-     * ===============================
-     */
+    const StudentVideoCard = ({ studentData }) => {
+        const videoRef = useRef(null);
+
+        useEffect(() => {
+            if (videoRef.current && studentData.stream) {
+                videoRef.current.srcObject = studentData.stream;
+                videoRef.current.play().catch(console.error);
+            }
+        }, [studentData.stream]);
+
+        return (
+            <div className="student-video-card">
+                <div className="video-card-header">
+                    <div className="video-card-info">
+                        <h4>{studentData.userName}</h4>
+                        <span className="video-card-id">ID: {studentData.userId}</span>
+                    </div>
+                    <button 
+                        onClick={() => stopMonitoring(studentData.userId)}
+                        className="btn-stop-monitor"
+                        title="Stop monitoring"
+                    >
+                        ✕
+                    </button>
+                </div>
+                <div className="video-card-content">
+                    {studentData.status === 'connecting' && (
+                        <div className="video-loading">
+                            <div className="spinner"></div>
+                            <p>Connecting...</p>
+                        </div>
+                    )}
+                    {studentData.status === 'error' && (
+                        <div className="video-error">
+                            <p>⚠️ Connection Failed</p>
+                            <button 
+                                onClick={() => {
+                                    stopMonitoring(studentData.userId);
+                                    setTimeout(() => startMonitoring(studentData), 500);
+                                }}
+                                className="btn-retry-small"
+                            >
+                                🔄 Retry
+                            </button>
+                        </div>
+                    )}
+                    <video
+                        ref={videoRef}
+                        autoPlay
+                        muted
+                        playsInline
+                        className="student-video-feed"
+                    />
+                </div>
+                <div className={`video-card-status ${studentData.status}`}>
+                    {studentData.status === 'connected' && '✅ Live'}
+                    {studentData.status === 'connecting' && '🔄 Connecting'}
+                    {studentData.status === 'error' && '❌ Error'}
+                </div>
+            </div>
+        );
+    };
+
     return (
         <div className="proctoring-container">
             <div className="proctoring-header">
                 <h1>Live Proctoring Dashboard</h1>
                 <div className="header-info">
-                    <p>Monitoring {students.length} active test taker(s)</p>
+                    <p>{students.length} Active Students • {monitoredStudents.size} Monitored</p>
                     {connectionStatus && (
                         <span className={`status-badge ${connectionStatus.toLowerCase()}`}>
                             {connectionStatus}
@@ -229,10 +274,29 @@ function AdminProctoring() {
                 </div>
             </div>
 
-            <div className="proctoring-content">
-                {/* STUDENT LIST */}
+            <div className="proctoring-content-multi">
                 <div className="student-list">
-                    <h2>Active Students</h2>
+                    <div className="student-list-header">
+                        <h2>Active Students</h2>
+                        <div className="bulk-actions">
+                            <button 
+                                onClick={monitorAll}
+                                className="btn-bulk"
+                                disabled={students.length === 0}
+                                title="Monitor all students"
+                            >
+                                👁️ All
+                            </button>
+                            <button 
+                                onClick={stopAll}
+                                className="btn-bulk"
+                                disabled={monitoredStudents.size === 0}
+                                title="Stop monitoring all"
+                            >
+                                🛑 Stop All
+                            </button>
+                        </div>
+                    </div>
 
                     {students.length === 0 ? (
                         <div className="no-students">
@@ -245,9 +309,9 @@ function AdminProctoring() {
                                 <div
                                     key={student.userId}
                                     className={`student-card ${
-                                        selectedStudent?.userId === student.userId ? 'active' : ''
+                                        monitoredStudents.has(student.userId) ? 'active' : ''
                                     }`}
-                                    onClick={() => viewStudent(student)}
+                                    onClick={() => toggleMonitoring(student)}
                                 >
                                     <div className="student-info">
                                         <h3>{student.userName}</h3>
@@ -257,10 +321,10 @@ function AdminProctoring() {
                                         </p>
                                     </div>
                                     <div className="view-btn">
-                                        {selectedStudent?.userId === student.userId ? (
-                                            <span>👁️ Viewing</span>
+                                        {monitoredStudents.has(student.userId) ? (
+                                            <span>✅ Monitoring</span>
                                         ) : (
-                                            <span>👁️ View</span>
+                                            <span>👁️ Monitor</span>
                                         )}
                                     </div>
                                 </div>
@@ -269,60 +333,26 @@ function AdminProctoring() {
                     )}
                 </div>
 
-                {/* VIDEO VIEW */}
-                <div className="video-section">
-                    {selectedStudent ? (
-                        <>
-                            <div className="video-header">
-                                <div className="video-header-left">
-                                    <h3>Monitoring: {selectedStudent.userName}</h3>
-                                    {connectionStatus && (
-                                        <span className={`connection-status ${connectionStatus.toLowerCase()}`}>
-                                            {connectionStatus === 'Connecting...' && '🔄 '}
-                                            {connectionStatus === 'Connected' && '✅ '}
-                                            {connectionStatus === 'Error' && '❌ '}
-                                            {connectionStatus}
-                                        </span>
-                                    )}
-                                </div>
-                                <div className="video-header-right">
-                                    {error && (
-                                        <button onClick={retryConnection} className="btn-retry">
-                                            🔄 Retry
-                                        </button>
-                                    )}
-                                    <button onClick={closeStream} className="btn-close">
-                                        ✕ Close
-                                    </button>
-                                </div>
-                            </div>
-
-                            {error && (
-                                <div className="error-message">
-                                    ⚠️ {error}
-                                </div>
+                <div className="video-grid-section">
+                    {monitoredStudents.size === 0 ? (
+                        <div className="no-monitoring">
+                            <div className="no-monitoring-icon">📹</div>
+                            <h3>No Students Being Monitored</h3>
+                            <p>Click on a student from the list to start monitoring</p>
+                            {students.length > 0 && (
+                                <button onClick={monitorAll} className="btn-monitor-all-large">
+                                    👁️ Monitor All Students
+                                </button>
                             )}
-
-                            <div className="video-container">
-                                <video
-                                    ref={videoRef}
-                                    autoPlay
-                                    playsInline
-                                    className="student-video"
-                                />
-                                {!videoRef.current?.srcObject && connectionStatus === 'Connecting...' && (
-                                    <div className="video-loading">
-                                        <div className="spinner"></div>
-                                        <p>Connecting to student camera...</p>
-                                    </div>
-                                )}
-                            </div>
-                        </>
+                        </div>
                     ) : (
-                        <div className="no-selection">
-                            <div className="no-selection-icon">📹</div>
-                            <h3>No Student Selected</h3>
-                            <p>Select a student from the list to view their live camera feed</p>
+                        <div className={`video-grid video-grid-${Math.min(monitoredStudents.size, 4)}`}>
+                            {Array.from(monitoredStudents.values()).map((studentData) => (
+                                <StudentVideoCard 
+                                    key={studentData.userId} 
+                                    studentData={studentData}
+                                />
+                            ))}
                         </div>
                     )}
                 </div>

@@ -1,12 +1,34 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import API_URL from '../config/api';
 import './Registration.css';
+
+// Device Restriction Check
+function DeviceRestriction() {
+    return (
+        <div className="device-restriction">
+            <div className="restriction-content">
+                <svg className="restriction-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <rect x="2" y="3" width="20" height="14" rx="2" strokeWidth="2" />
+                    <line x1="8" y1="21" x2="16" y2="21" strokeWidth="2" />
+                    <line x1="12" y1="17" x2="12" y2="21" strokeWidth="2" />
+                </svg>
+                <h2>Desktop Required</h2>
+                <p>This application is optimized for desktop and laptop devices.</p>
+                <p className="restriction-subtitle">Please access from a larger screen for the best experience.</p>
+            </div>
+        </div>
+    );
+}
 
 function Registration() {
     const navigate = useNavigate();
     const [formData, setFormData] = useState({
         fullName: '',
+        registrationNumber: '',
+        dob: '',
+        year: '',
+        section: '',
         rollNumber: '',
         collegeName: '',
         department: '',
@@ -22,6 +44,7 @@ function Registration() {
     const [errors, setErrors] = useState({});
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submitSuccess, setSubmitSuccess] = useState(false);
+    const [isDesktop, setIsDesktop] = useState(true);
 
     const departments = [
         'Computer Science & Engineering',
@@ -35,13 +58,22 @@ function Registration() {
         'Other'
     ];
 
+    // Check device type
+    useEffect(() => {
+        const checkDevice = () => {
+            setIsDesktop(window.innerWidth >= 1024);
+        };
+        checkDevice();
+        window.addEventListener('resize', checkDevice);
+        return () => window.removeEventListener('resize', checkDevice);
+    }, []);
+
     const handleChange = (e) => {
         const { name, value } = e.target;
         setFormData(prev => ({
             ...prev,
             [name]: value
         }));
-        // Clear error for this field when user starts typing
         if (errors[name]) {
             setErrors(prev => ({
                 ...prev,
@@ -53,62 +85,68 @@ function Registration() {
     const validateForm = () => {
         const newErrors = {};
 
-        // Full Name validation
         if (!formData.fullName.trim()) {
             newErrors.fullName = 'Full name is required';
         } else if (formData.fullName.trim().length < 3) {
             newErrors.fullName = 'Name must be at least 3 characters';
         }
 
-        // Roll Number validation
+        if (!formData.registrationNumber.trim()) {
+            newErrors.registrationNumber = 'Registration number is required';
+        }
+
+        if (!formData.dob) {
+            newErrors.dob = 'Date of birth is required';
+        }
+
+        if (!formData.year) {
+            newErrors.year = 'Please select your year';
+        }
+
+        if (!formData.section) {
+            newErrors.section = 'Please select your section';
+        }
+
         if (!formData.rollNumber.trim()) {
             newErrors.rollNumber = 'Roll number is required';
         }
 
-        // College Name validation
         if (!formData.collegeName.trim()) {
             newErrors.collegeName = 'College name is required';
         }
 
-        // Department validation
         if (!formData.department) {
             newErrors.department = 'Please select a department';
         }
 
-        // College Address validation
         if (!formData.collegeAddress.trim()) {
             newErrors.collegeAddress = 'College address is required';
         }
 
-        // WhatsApp Number validation
         if (!formData.whatsappNumber.trim()) {
             newErrors.whatsappNumber = 'WhatsApp number is required';
         } else if (!/^[6-9]\d{9}$/.test(formData.whatsappNumber.trim())) {
             newErrors.whatsappNumber = 'Please enter a valid 10-digit mobile number';
         }
 
-        // Email validation
         if (!formData.email.trim()) {
             newErrors.email = 'Email address is required';
         } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
             newErrors.email = 'Please enter a valid email address';
         }
 
-        // Password validation
         if (!formData.password) {
             newErrors.password = 'Password is required';
         } else if (formData.password.length < 8) {
             newErrors.password = 'Password must be at least 8 characters';
         }
 
-        // Confirm Password validation
         if (!formData.confirmPassword) {
             newErrors.confirmPassword = 'Please confirm your password';
         } else if (formData.password !== formData.confirmPassword) {
             newErrors.confirmPassword = 'Passwords do not match';
         }
 
-        // CSI Member validation
         if (!formData.csiMember) {
             newErrors.csiMember = 'Please select CSI membership status';
         }
@@ -143,7 +181,6 @@ function Registration() {
 
             setSubmitSuccess(true);
 
-            // Redirect to login after 3.5 seconds
             setTimeout(() => {
                 navigate('/login');
             }, 3500);
@@ -159,6 +196,10 @@ function Registration() {
     const handleReset = () => {
         setFormData({
             fullName: '',
+            registrationNumber: '',
+            dob: '',
+            year: '',
+            section: '',
             rollNumber: '',
             collegeName: '',
             department: '',
@@ -174,6 +215,10 @@ function Registration() {
         setSubmitSuccess(false);
     };
 
+    if (!isDesktop) {
+        return <DeviceRestriction />;
+    }
+
     return (
         <div className="registration-container">
             <div className="registration-background">
@@ -184,6 +229,7 @@ function Registration() {
 
             <div className="registration-card">
                 <div className="registration-header">
+
                     <h1 className="registration-title">Event Registration</h1>
                     <p className="registration-subtitle">Fill in your details to register for CSI TechFest</p>
                 </div>
@@ -213,6 +259,83 @@ function Registration() {
                             className={`form-input ${errors.fullName ? 'error' : ''}`}
                         />
                         {errors.fullName && <span className="error-message">{errors.fullName}</span>}
+                    </div>
+
+                    {/* Registration Number */}
+                    <div className="form-group">
+                        <label htmlFor="registrationNumber" className="form-label">
+                            Registration Number <span className="required">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            id="registrationNumber"
+                            name="registrationNumber"
+                            value={formData.registrationNumber}
+                            onChange={handleChange}
+                            placeholder="Enter your registration number"
+                            className={`form-input ${errors.registrationNumber ? 'error' : ''}`}
+                        />
+                        {errors.registrationNumber && <span className="error-message">{errors.registrationNumber}</span>}
+                    </div>
+
+                    {/* Date of Birth */}
+                    <div className="form-group">
+                        <label htmlFor="dob" className="form-label">
+                            Date of Birth <span className="required">*</span>
+                        </label>
+                        <input
+                            type="date"
+                            id="dob"
+                            name="dob"
+                            value={formData.dob}
+                            onChange={handleChange}
+                            className={`form-input ${errors.dob ? 'error' : ''}`}
+                        />
+                        {errors.dob && <span className="error-message">{errors.dob}</span>}
+                    </div>
+
+                    {/* Year & Section Row */}
+                    <div className="form-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                        {/* Year */}
+                        <div className="form-group">
+                            <label htmlFor="year" className="form-label">
+                                Year <span className="required">*</span>
+                            </label>
+                            <select
+                                id="year"
+                                name="year"
+                                value={formData.year}
+                                onChange={handleChange}
+                                className={`form-select ${errors.year ? 'error' : ''}`}
+                            >
+                                <option value="">Select Year</option>
+                                <option value="I">I</option>
+                                <option value="II">II</option>
+                                <option value="III">III</option>
+                                <option value="IV">IV</option>
+                            </select>
+                            {errors.year && <span className="error-message">{errors.year}</span>}
+                        </div>
+
+                        {/* Section */}
+                        <div className="form-group">
+                            <label htmlFor="section" className="form-label">
+                                Section <span className="required">*</span>
+                            </label>
+                            <select
+                                id="section"
+                                name="section"
+                                value={formData.section}
+                                onChange={handleChange}
+                                className={`form-select ${errors.section ? 'error' : ''}`}
+                            >
+                                <option value="">Select Section</option>
+                                {Array.from({ length: 16 }, (_, i) => String.fromCharCode(65 + i)).map(sec => (
+                                    <option key={sec} value={sec}>{sec}</option>
+                                ))}
+                            </select>
+                            {errors.section && <span className="error-message">{errors.section}</span>}
+                        </div>
                     </div>
 
                     {/* Roll Number */}
@@ -272,7 +395,7 @@ function Registration() {
                     </div>
 
                     {/* College Address */}
-                    <div className="form-group">
+                    <div className="form-group full-width">
                         <label htmlFor="collegeAddress" className="form-label">
                             College Address <span className="required">*</span>
                         </label>
@@ -325,35 +448,20 @@ function Registration() {
 
                     {/* CSI Member */}
                     <div className="form-group">
-                        <label className="form-label">
+                        <label htmlFor="csiMember" className="form-label">
                             CSI Member <span className="required">*</span>
                         </label>
-                        <div className="radio-group">
-                            <label className="radio-label">
-                                <input
-                                    type="radio"
-                                    name="csiMember"
-                                    value="yes"
-                                    checked={formData.csiMember === 'yes'}
-                                    onChange={handleChange}
-                                    className="radio-input"
-                                />
-                                <span className="radio-custom"></span>
-                                <span className="radio-text">Yes</span>
-                            </label>
-                            <label className="radio-label">
-                                <input
-                                    type="radio"
-                                    name="csiMember"
-                                    value="no"
-                                    checked={formData.csiMember === 'no'}
-                                    onChange={handleChange}
-                                    className="radio-input"
-                                />
-                                <span className="radio-custom"></span>
-                                <span className="radio-text">No</span>
-                            </label>
-                        </div>
+                        <select
+                            id="csiMember"
+                            name="csiMember"
+                            value={formData.csiMember}
+                            onChange={handleChange}
+                            className={`form-select ${errors.csiMember ? 'error' : ''}`}
+                        >
+                            <option value="">Select CSI membership status</option>
+                            <option value="yes">Yes</option>
+                            <option value="no">No</option>
+                        </select>
                         {errors.csiMember && <span className="error-message">{errors.csiMember}</span>}
                     </div>
 
@@ -393,13 +501,13 @@ function Registration() {
 
                     {/* Submit Error */}
                     {errors.submit && (
-                        <div className="submit-error">
+                        <div className="submit-error full-width">
                             {errors.submit}
                         </div>
                     )}
 
                     {/* Buttons */}
-                    <div className="form-actions">
+                    <div className="form-actions full-width">
                         <button
                             type="submit"
                             className="btn btn-submit"
@@ -425,13 +533,18 @@ function Registration() {
                     </div>
 
                     {/* Login Link */}
-                    <div className="login-footer">
+                    <div className="login-footer full-width">
                         <p>
                             Already have an account?{' '}
                             <Link to="/login" className="register-link">
                                 Login here
                             </Link>
                         </p>
+                    </div>
+
+                    {/* Developer Credit */}
+                    <div className="developer-credit full-width">
+                        <p>Developed by <span className="eden-pixel">Eden Pixel</span></p>
                     </div>
                 </form>
             </div>

@@ -94,11 +94,16 @@ router.post('/submit', verifyToken, async (req, res) => {
         }
 
         // Get correct answers
+        // Get correct answers
         const questionIds = answers.map(a => a.questionId);
-        const [questions] = await db.query(
-            'SELECT id, correct_answer FROM mcq_questions WHERE id IN (?)',
-            [questionIds]
-        );
+        let questions = [];
+
+        if (questionIds.length > 0) {
+            [questions] = await db.query(
+                `SELECT id, correct_answer FROM mcq_questions WHERE id IN (${questionIds.map(() => '?').join(',')})`,
+                questionIds
+            );
+        }
 
         const correctAnswersMap = {};
         questions.forEach(q => {

@@ -8,6 +8,10 @@ router.post('/register', async (req, res) => {
     try {
         const {
             fullName,
+            registrationNumber,
+            dob,
+            year,
+            section,
             rollNumber,
             collegeName,
             department,
@@ -20,7 +24,7 @@ router.post('/register', async (req, res) => {
         } = req.body;
 
         // Validate required fields
-        if (!fullName || !rollNumber || !collegeName || !department ||
+        if (!fullName || !registrationNumber || !dob || !year || !section || !rollNumber || !collegeName || !department ||
             !collegeAddress || !whatsappNumber || !email || !password || !csiMember) {
             return res.status(400).json({
                 success: false,
@@ -67,6 +71,19 @@ router.post('/register', async (req, res) => {
             });
         }
 
+        // Check if registration number already exists
+        const [existingReg] = await db.query(
+            'SELECT id FROM registrations WHERE registration_number = ?',
+            [registrationNumber]
+        );
+
+        if (existingReg.length > 0) {
+            return res.status(409).json({
+                success: false,
+                message: 'Registration number already registered'
+            });
+        }
+
         // Check if roll number already exists
         const [existingRoll] = await db.query(
             'SELECT id FROM registrations WHERE roll_number = ?',
@@ -102,10 +119,10 @@ router.post('/register', async (req, res) => {
         // Insert new registration
         const [result] = await db.query(
             `INSERT INTO registrations 
-       (full_name, roll_number, college_name, department, college_address, 
+       (full_name, registration_number, dob, year, section, roll_number, college_name, department, college_address, 
         whatsapp_number, email, password, role, csi_member) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [fullName, rollNumber, collegeName, department, collegeAddress,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [fullName, registrationNumber, dob, year, section, rollNumber, collegeName, department, collegeAddress,
                 whatsappNumber, email, hashedPassword, userRole, csiMember]
         );
 

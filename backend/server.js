@@ -8,18 +8,18 @@ const registrationRoutes = require('./routes/registration');
 const authRoutes = require('./routes/auth');
 const adminRoutes = require('./routes/admin');
 const mcqRoutes = require('./routes/mcq');
+const codingRoutes = require('./routes/coding');
+const adminCodingRoutes = require('./routes/adminCoding');
 
 const app = express();
 const server = http.createServer(app);
 
-/**
- * ✅ Helper: Get Allowed Origins
- */
 const getAllowedOrigins = () => {
     const origins = [
         'http://localhost:5173',
         'http://127.0.0.1:5173',
-        'http://172.20.10.3:5173'
+        'http://172.20.10.3:5173',
+        'https://192.168.1.4:5173'
     ];
 
     if (process.env.FRONTEND_URL) {
@@ -29,9 +29,6 @@ const getAllowedOrigins = () => {
     return origins;
 };
 
-/**
- * ✅ Socket.io configuration (LAN enabled)
- */
 const io = socketIo(server, {
     cors: {
         origin: getAllowedOrigins(),
@@ -45,9 +42,6 @@ const io = socketIo(server, {
 
 const PORT = process.env.PORT || 3000;
 
-/**
- * ✅ Middleware
- */
 app.use(cors({
     origin: getAllowedOrigins(),
     credentials: true
@@ -55,17 +49,13 @@ app.use(cors({
 
 app.use(express.json());
 
-/**
- * ✅ Routes
- */
 app.use('/api', registrationRoutes);
 app.use('/api', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/mcq', mcqRoutes);
+app.use('/api/coding', codingRoutes);
+app.use('/api/admin', adminCodingRoutes);
 
-/**
- * ✅ Health check
- */
 app.get('/health', (req, res) => {
     res.status(200).json({
         status: 'OK',
@@ -88,18 +78,17 @@ io.on('connection', (socket) => {
      * Student joins proctoring
      */
     socket.on('student-join', ({ userId, userName }) => {
-        // Normalize userId to string for consistent storage
         const normalizedUserId = String(userId);
-        
+
         activeStudents.set(normalizedUserId, {
             socketId: socket.id,
+            userId: normalizedUserId, // ✅ Store userId with socket data
             userName,
             startTime: new Date()
         });
 
         console.log(`👨‍🎓 Student joined: ${userName} (ID: ${normalizedUserId})`);
 
-        // Notify all admins
         const studentList = Array.from(activeStudents.entries()).map(
             ([id, data]) => ({
                 userId: id,
@@ -135,9 +124,8 @@ io.on('connection', (socket) => {
      * WebRTC Signaling - Offer (Admin → Student)
      */
     socket.on('offer', ({ offer, targetUserId }) => {
-        console.log(`📡 Offer received for target ${targetUserId} (Type: ${typeof targetUserId})`);
-        
-        // Normalize to string for lookup
+        console.log(`📡 Offer received for target ${targetUserId}`);
+
         const normalizedTargetId = String(targetUserId);
         const student = activeStudents.get(normalizedTargetId);
 
@@ -150,8 +138,7 @@ io.on('connection', (socket) => {
         } else {
             console.log(`❌ Student ${targetUserId} not found in active list`);
             console.log('Active students:', Array.from(activeStudents.keys()));
-            
-            // Notify admin that student is not available
+
             socket.emit('error', {
                 message: 'Student not found or not connected',
                 targetUserId
@@ -160,23 +147,35 @@ io.on('connection', (socket) => {
     });
 
     /**
-     * WebRTC Signaling - Answer (Student → Admin)
+     * ✅ FIX: WebRTC Signaling - Answer (Student → Admin)
+     * Include the student's userId so admin can match it to the correct peer
      */
     socket.on('answer', ({ answer, adminSocketId }) => {
-        console.log(`📡 Forwarding answer to admin ${adminSocketId}`);
-        
-        if (adminSockets.has(adminSocketId)) {
+        console.log(`📡 Received answer from student socket ${socket.id}`);
+
+        // ✅ Find which student this socket belongs to
+        let studentUserId = null;
+        for (const [userId, data] of activeStudents.entries()) {
+            if (data.socketId === socket.id) {
+                studentUserId = userId;
+                break;
+            }
+        }
+
+        if (studentUserId && adminSockets.has(adminSocketId)) {
+            console.log(`✅ Forwarding answer to admin with student ID: ${studentUserId}`);
             io.to(adminSocketId).emit('answer', {
                 answer,
+                studentUserId,  // ✅ Include student ID
                 studentSocketId: socket.id
             });
         } else {
-            console.log(`❌ Admin ${adminSocketId} not found or disconnected`);
+            console.log(`❌ Admin ${adminSocketId} not found or student not identified`);
         }
     });
 
     /**
-     * WebRTC Signaling - ICE Candidates (Optional but recommended)
+     * WebRTC Signaling - ICE Candidates (Optional)
      */
     socket.on('ice-candidate', ({ candidate, targetSocketId }) => {
         console.log(`📡 Forwarding ICE candidate to ${targetSocketId}`);
@@ -189,19 +188,16 @@ io.on('connection', (socket) => {
     socket.on('disconnect', () => {
         console.log('❌ Socket disconnected:', socket.id);
 
-        // Remove admin
         if (adminSockets.has(socket.id)) {
             adminSockets.delete(socket.id);
             console.log('👋 Admin disconnected:', socket.id);
         }
 
-        // Remove student
         for (const [userId, data] of activeStudents.entries()) {
             if (data.socketId === socket.id) {
                 activeStudents.delete(userId);
                 console.log(`👋 Student left: ${data.userName} (ID: ${userId})`);
 
-                // Notify remaining admins
                 const studentList = Array.from(activeStudents.entries()).map(
                     ([id, data]) => ({
                         userId: id,
@@ -218,33 +214,21 @@ io.on('connection', (socket) => {
         }
     });
 
-    /**
-     * Handle socket errors
-     */
     socket.on('error', (error) => {
         console.error('❌ Socket error:', error);
     });
 });
 
-/**
- * Handle uncaught errors
- */
 io.on('error', (error) => {
     console.error('❌ Socket.io error:', error);
 });
 
-/**
- * ✅ Start server
- */
 server.listen(PORT, '0.0.0.0', () => {
     console.log(`🚀 Server running on port ${PORT}`);
     console.log(`🔐 Socket.io proctoring enabled`);
     console.log(`📡 Allowed origins:`, getAllowedOrigins());
 });
 
-/**
- * Graceful shutdown
- */
 process.on('SIGTERM', () => {
     console.log('SIGTERM signal received: closing HTTP server');
     server.close(() => {
